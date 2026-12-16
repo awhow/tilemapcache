@@ -15,6 +15,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Dual MIT / Apache-2.0 license (`LICENSE-MIT`, `LICENSE-APACHE`).
 - GitHub Actions CI running `cargo fmt`, `cargo clippy` and `cargo test` on
   Linux with stable Rust.
+- `TileMapCache::path()`, returning the database file path.
+
+### Changed
+
+- **Breaking:** `TileMapCache::db` is now private. Use `TileMapCache::path()`
+  to get the database path.
+
+### Fixed
+
+- `TileMapCache` is now `Send` and `Sync`, and the future returned by
+  `fetch_tile` is `Send`, so it can be used with `tokio::spawn`. The
+  connection is now behind a mutex, which is never held across an `.await`.
 
 ## [0.1.0] - 2026-10-02
 

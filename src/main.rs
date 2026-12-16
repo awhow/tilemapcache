@@ -172,7 +172,7 @@ async fn show(cache: &TileMapCache, args: &ShowArgs) -> Result<(), anyhow::Error
 }
 
 fn path(cache: &TileMapCache) {
-    if let Some(path) = cache.db.path() {
+    if let Some(path) = cache.path() {
         println!("{path}");
     }
 }

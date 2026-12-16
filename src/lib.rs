@@ -1,9 +1,10 @@
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{collections::HashMap, fs};
 
 use chrono::{Duration, NaiveDateTime, Utc};
 use reqwest::Client;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -58,9 +59,12 @@ pub struct TileMapSource {
 ///
 /// Tiles are stored using the TileMapBase-compatible cache format, with
 /// each tile identified by its source name and tile coordinates.
+///
+/// `TileMapCache` is `Send` and `Sync`, so it can be shared between tasks
+/// (for example in an `Arc`) and the futures it returns can be spawned.
 #[derive(Debug)]
 pub struct TileMapCache {
-    pub db: Connection,
+    db: Mutex<Connection>,
     pub source: TileMapSource,
     pub ttl: Duration,
 }
@@ -113,7 +117,17 @@ impl TileMapCache {
             [],
         )?;
 
-        Ok(Self { db, source, ttl })
+        Ok(Self {
+            db: Mutex::new(db),
+            source,
+            ttl,
+        })
+    }
+
+    /// Path of the cache database file, or `None` for an in-memory database.
+    #[must_use]
+    pub fn path(&self) -> Option<String> {
+        self.conn().path().map(ToOwned::to_owned)
     }
 
     pub async fn fetch_tile(
@@ -148,18 +162,18 @@ impl TileMapCache {
     pub fn get(&self, x: u32, y: u32, zoom: u8) -> Result<Option<Vec<u8>>, TileMapError> {
         let request = self.key(x, y, zoom);
 
-        let mut stmt = self
-            .db
-            .prepare("SELECT data, create_time FROM cache WHERE request = ?1")?;
+        let row: Option<(Vec<u8>, String)> = self
+            .conn()
+            .query_row(
+                "SELECT data, create_time FROM cache WHERE request = ?1",
+                params![request],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
 
-        let mut rows = stmt.query(params![request])?;
-
-        let Some(row) = rows.next()? else {
+        let Some((data, create_time)) = row else {
             return Ok(None);
         };
-
-        let data: Vec<u8> = row.get(0)?;
-        let create_time: String = row.get(1)?;
 
         let created = NaiveDateTime::parse_from_str(&create_time, "%Y-%m-%dT%H:%M:%S")?.and_utc();
 
@@ -175,7 +189,10 @@ impl TileMapCache {
 
     /// List all tiles in cache database
     pub fn list(&self) -> Result<Vec<TileInfo>, TileMapError> {
-        let mut stmt = self.db.prepare(
+        let pattern = format!("{}#%", self.source.name);
+
+        let db = self.conn();
+        let mut stmt = db.prepare(
             r"
             SELECT request, length(data), create_time
             FROM cache
@@ -183,16 +200,26 @@ impl TileMapCache {
             ORDER BY request
             ",
         )?;
+        let rows: Vec<(String, i64, String)> = stmt
+            .query_map(params![pattern], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect::<Result<_, _>>()?;
+        drop(stmt);
+        drop(db);
 
-        let mut rows = stmt.query(params![format!("{}#%", self.source.name)])?;
+        rows.into_iter()
+            .map(|(request, size, create_time)| parse_tile_info(&request, size, create_time))
+            .collect()
+    }
 
-        let mut tiles = Vec::new();
-
-        while let Some(row) = rows.next()? {
-            tiles.push(parse_tile_info(row)?);
-        }
-
-        Ok(tiles)
+    /// Lock the database connection.
+    ///
+    /// The lock must never be held across an `.await`. If another thread
+    /// panicked while holding it, the connection is still usable (SQLite
+    /// keeps the database consistent), so a poisoned lock is recovered.
+    fn conn(&self) -> MutexGuard<'_, Connection> {
+        self.db.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Key for cache database
@@ -205,7 +232,7 @@ impl TileMapCache {
         let request = self.key(x, y, zoom);
         let create_time = Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
 
-        self.db.execute(
+        self.conn().execute(
             r"
             INSERT OR REPLACE INTO cache (request, data, create_time)
             VALUES (?1, ?2, ?3)
@@ -228,11 +255,11 @@ impl TileMapCache {
     }
 }
 
-fn parse_tile_info(row: &rusqlite::Row<'_>) -> Result<TileInfo, TileMapError> {
-    let request: String = row.get(0)?;
-    let size: i64 = row.get(1)?;
-    let create_time: String = row.get(2)?;
-
+fn parse_tile_info(
+    request: &str,
+    size: i64,
+    create_time: String,
+) -> Result<TileInfo, TileMapError> {
     let mut parts = request.split('#');
 
     let source = parts.next().unwrap_or_default().to_string();
@@ -251,4 +278,21 @@ fn parse_tile_info(row: &rusqlite::Row<'_>) -> Result<TileInfo, TileMapError> {
         size: usize::try_from(size)?,
         create_time,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Client, TileMapCache};
+
+    const fn assert_send_sync<T: Send + Sync>() {}
+
+    // Compile-time check: fails to build if `TileMapCache` or the future
+    // returned by `fetch_tile` stops being `Send`. Never called.
+    #[allow(dead_code)]
+    fn fetch_tile_future_is_send(cache: &TileMapCache, client: &Client) {
+        fn assert_send<T: Send>(_: T) {}
+        assert_send(cache.fetch_tile(client, 0, 0, 0));
+    }
+
+    const _: () = assert_send_sync::<TileMapCache>();
 }
