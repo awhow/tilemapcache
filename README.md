@@ -111,9 +111,9 @@ By default the cache lives in the platform cache directory:
 
 | Platform | Default path |
 | --- | --- |
-| Linux | `$XDG_CACHE_HOME/tile-map-cache/tilemapbase.db` (usually `~/.cache/...`) |
-| macOS | `~/Library/Caches/com.example.tile-map-cache/tilemapbase.db` |
-| Windows | `%LOCALAPPDATA%\example\tile-map-cache\cache\tilemapbase.db` |
+| Linux | `$XDG_CACHE_HOME/tilemapcache/tilemapbase.db` (usually `~/.cache/...`) |
+| macOS | `~/Library/Caches/tilemapcache/tilemapbase.db` |
+| Windows | `%LOCALAPPDATA%\tilemapcache\cache\tilemapbase.db` |
 
 ## Cache format
 

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The CLI's default cache folder is now named `tilemapcache` on every
+  platform: `~/.cache/tilemapcache/` on Linux,
+  `~/Library/Caches/tilemapcache/` on macOS and
+  `%LOCALAPPDATA%\tilemapcache\cache\` on Windows. It used a placeholder
+  organization (`com.example`) and the name `tile-map-cache`. An existing
+  cache in the old folder is not moved; move it by hand or pass `--cache`.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

@@ -11,7 +11,7 @@ use tilemapcache::{TileMapCache, TileMapSource};
 const USER_AGENT: &str = concat!(env!("CARGO_PKG_NAME"), "/", env!("CARGO_PKG_VERSION"));
 
 fn default_cache_path() -> PathBuf {
-    ProjectDirs::from("com", "example", "tile-map-cache").map_or_else(
+    ProjectDirs::from("", "", "tilemapcache").map_or_else(
         || PathBuf::from("tilemapbase.db"),
         |dirs| dirs.cache_dir().join("tilemapbase.db"),
     )
