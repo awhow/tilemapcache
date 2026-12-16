@@ -13,11 +13,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic_in_result_fn)]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use chrono::{Duration, Local, NaiveDateTime};
 use rusqlite::{Connection, params};
 
+use super::test_util::TempDb;
 use super::{TileMapCache, TileMapSource};
 
 /// `SQLiteCache._make_database` in `TileMapBase`.
@@ -28,30 +29,6 @@ const TILEMAPBASE_CREATE: &str =
 const TILEMAPBASE_TIME_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nfake tile data";
-
-/// A database file in the temp directory, deleted when dropped.
-struct TempDb(PathBuf);
-
-impl TempDb {
-    fn new(name: &str) -> Self {
-        let path = std::env::temp_dir().join(format!(
-            "tilemapcache-test-{}-{name}.db",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_file(&path);
-        Self(path)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDb {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
-}
 
 fn source() -> TileMapSource {
     TileMapSource {

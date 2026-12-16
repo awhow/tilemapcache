@@ -42,6 +42,9 @@ enum Command {
 
     /// Show cache db path
     Path,
+
+    /// Delete expired tiles from the cache.
+    Prune,
 }
 
 #[derive(Debug, Args)]
@@ -99,6 +102,7 @@ async fn main() -> Result<(), anyhow::Error> {
             path(&cache);
             Ok(())
         }
+        Command::Prune => prune(&cache),
     }
 }
 
@@ -175,4 +179,13 @@ fn path(cache: &TileMapCache) {
     if let Some(path) = cache.path() {
         println!("{path}");
     }
+}
+
+fn prune(cache: &TileMapCache) -> Result<(), anyhow::Error> {
+    let removed = cache.prune()?;
+    let plural = if removed == 1 { "" } else { "s" };
+
+    println!("Removed {removed} expired tile{plural}");
+
+    Ok(())
 }

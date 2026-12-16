@@ -65,6 +65,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `TileMapCache::fetch_tile(&client, x, y, zoom)` | Returns a tile from the cache, downloading it on a miss or when it has expired. |
 | `TileMapCache::get(x, y, zoom)` | Returns a cached tile, or `None` if it is missing or expired. Never touches the network. |
 | `TileMapCache::path()` | Returns the database file path. |
+| `TileMapCache::prune()` | Deletes this source's expired tiles and returns how many were removed. |
 | `TileMapCache::list()` | Lists every cached tile for this source as `TileInfo` (coordinates, size, creation time). |
 | `TileMapError` | The error type for all fallible operations. |
 
@@ -73,8 +74,9 @@ and pass the future from `fetch_tile` to `tokio::spawn`.
 
 ### Known limitations
 
-- Expired tiles are skipped when read but are not deleted. They are replaced
-  the next time the tile is fetched.
+- Expired tiles are skipped when read but stay in the database until they
+  are fetched again or removed with `prune()`. Pruning frees space for new
+  tiles but does not shrink the database file.
 
 ## Command-line tool
 
@@ -94,6 +96,9 @@ $ tilemapcache show -x 4093 -y 2723 -z 13
 
 # Print the cache database path
 $ tilemapcache path
+
+# Delete expired tiles
+$ tilemapcache prune
 ```
 
 Use `--cache <PATH>` before the subcommand to use a different database file.

@@ -10,11 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `--version` flag for the CLI.
+- `TileMapCache::prune()` and a `prune` CLI command, which delete the
+  source's expired tiles.
 
 ### Changed
 
 - The CLI calls itself `tilemapcache` (the binary's name) in `--version`
   and help output, instead of `tile-map-cache`.
+
+### Fixed
+
+- `TileMapCache::list()` matches the source name exactly. Before, `_` and `%`
+  in the name acted as wildcards, so it could list another source's tiles.
 
 ## [0.2.0] - 2026-12-15
 

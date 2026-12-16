@@ -13,6 +13,11 @@ use thiserror::Error;
 /// Python's `datetime.now()`.
 const TIME_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
 
+/// SQL condition matching rows whose key starts with `?1`, which must be the
+/// source name followed by `#`. Unlike `LIKE`, `_` and `%` in the source name
+/// are matched literally.
+const SOURCE_FILTER: &str = "substr(request, 1, length(?1)) = ?1";
+
 #[derive(Debug, Error)]
 pub enum TileMapError {
     #[error("database error")]
@@ -182,19 +187,7 @@ impl TileMapCache {
             return Ok(None);
         };
 
-        let created = NaiveDateTime::parse_from_str(&create_time, TIME_FORMAT)?;
-
-        // Stored times are local. During a daylight-saving change a local time
-        // can be ambiguous (take the earlier one) or not exist at all (treat
-        // the tile as expired so it is fetched again).
-        let Some(created) = created.and_local_timezone(Local).earliest() else {
-            return Ok(None);
-        };
-
-        let age = Local::now().signed_duration_since(created);
-
-        if age > self.ttl {
-            // println!("CACHE EXPIRED {request}");
+        if self.is_expired(&create_time)? {
             return Ok(None);
         }
 
@@ -203,19 +196,13 @@ impl TileMapCache {
 
     /// List all tiles in cache database
     pub fn list(&self) -> Result<Vec<TileInfo>, TileMapError> {
-        let pattern = format!("{}#%", self.source.name);
-
         let db = self.conn();
-        let mut stmt = db.prepare(
-            r"
-            SELECT request, length(data), create_time
-            FROM cache
-            WHERE request LIKE ?1
-            ORDER BY request
-            ",
-        )?;
+        let mut stmt = db.prepare(&format!(
+            "SELECT request, length(data), create_time FROM cache \
+             WHERE {SOURCE_FILTER} ORDER BY request"
+        ))?;
         let rows: Vec<(String, i64, String)> = stmt
-            .query_map(params![pattern], |row| {
+            .query_map(params![self.source_prefix()], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })?
             .collect::<Result<_, _>>()?;
@@ -225,6 +212,66 @@ impl TileMapCache {
         rows.into_iter()
             .map(|(request, size, create_time)| parse_tile_info(&request, size, create_time))
             .collect()
+    }
+
+    /// Delete this source's expired tiles and return how many were deleted.
+    ///
+    /// A tile is expired by the same rule [`get`](Self::get) uses. Tiles from
+    /// other sources are never touched. Either every expired tile is deleted
+    /// or, on error, none are.
+    ///
+    /// The database file does not shrink: SQLite reuses the freed space for
+    /// new tiles.
+    pub fn prune(&self) -> Result<usize, TileMapError> {
+        let mut db = self.conn();
+        let tx = db.transaction()?;
+
+        let mut select = tx.prepare(&format!(
+            "SELECT request, create_time FROM cache WHERE {SOURCE_FILTER}"
+        ))?;
+        let rows: Vec<(String, String)> = select
+            .query_map(params![self.source_prefix()], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })?
+            .collect::<Result<_, _>>()?;
+        drop(select);
+
+        let mut expired = Vec::new();
+        for (request, create_time) in rows {
+            if self.is_expired(&create_time)? {
+                expired.push(request);
+            }
+        }
+
+        let mut delete = tx.prepare("DELETE FROM cache WHERE request = ?1")?;
+        for request in &expired {
+            delete.execute(params![request])?;
+        }
+        drop(delete);
+
+        tx.commit()?;
+        drop(db);
+
+        Ok(expired.len())
+    }
+
+    /// Whether a tile stored at `create_time` is older than the TTL.
+    fn is_expired(&self, create_time: &str) -> Result<bool, TileMapError> {
+        let created = NaiveDateTime::parse_from_str(create_time, TIME_FORMAT)?;
+
+        // Stored times are local. During a daylight-saving change a local time
+        // can be ambiguous (take the earlier one) or not exist at all (treat
+        // the tile as expired so it is fetched again).
+        let Some(created) = created.and_local_timezone(Local).earliest() else {
+            return Ok(true);
+        };
+
+        Ok(Local::now().signed_duration_since(created) > self.ttl)
+    }
+
+    /// Start of every key for this source, for use with [`SOURCE_FILTER`].
+    fn source_prefix(&self) -> String {
+        format!("{}#", self.source.name)
     }
 
     /// Lock the database connection.
@@ -294,6 +341,10 @@ fn parse_tile_info(
     })
 }
 
+#[cfg(test)]
+mod prune_tests;
+#[cfg(test)]
+mod test_util;
 #[cfg(test)]
 mod tilemapbase_compat_tests;
 
