@@ -2,37 +2,10 @@
 
 #![allow(clippy::unwrap_used)]
 
-use chrono::{Duration, Local};
-use rusqlite::{Connection, params};
+use chrono::Duration;
+use rusqlite::Connection;
 
-use super::test_util::TempDb;
-use super::{TIME_FORMAT, TileMapCache, TileMapSource};
-
-fn cache(db: &TempDb, name: &str) -> TileMapCache {
-    let source = TileMapSource {
-        name: name.into(),
-        url_template: "http://example.invalid/{zoom}/{x}/{y}.png".into(),
-        tile_size: 256,
-    };
-    TileMapCache::open(db.path(), source, Duration::days(60)).unwrap()
-}
-
-/// Store a tile under `request`, written `age` ago.
-fn insert(db: &TempDb, request: &str, age: Duration) {
-    let create_time = Local::now()
-        .naive_local()
-        .checked_sub_signed(age)
-        .unwrap()
-        .format(TIME_FORMAT)
-        .to_string();
-    Connection::open(db.path())
-        .unwrap()
-        .execute(
-            "INSERT INTO cache (request, data, create_time) VALUES (?1, ?2, ?3)",
-            params![request, b"tile".as_slice(), create_time],
-        )
-        .unwrap();
-}
+use super::test_util::{TempDb, cache, insert};
 
 fn requests(db: &TempDb) -> Vec<String> {
     Connection::open(db.path())

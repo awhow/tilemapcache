@@ -26,8 +26,21 @@ pub enum TileMapError {
     #[error(transparent)]
     Io(#[from] std::io::Error),
 
-    #[error("invalid TileMapBase create_time")]
-    InvalidCreateTime(#[from] chrono::ParseError),
+    #[error("invalid create_time {create_time:?} for cache key {key:?}")]
+    InvalidCreateTime {
+        key: String,
+        create_time: String,
+        #[source]
+        source: chrono::ParseError,
+    },
+
+    /// A cache key is not of the form `name#x#y#zoom`.
+    #[error("invalid cache key {key:?}: expected name#x#y#zoom")]
+    InvalidKey { key: String },
+
+    /// A source name contains `#`, which separates the parts of a cache key.
+    #[error("invalid source name {name:?}: must not contain '#'")]
+    InvalidSourceName { name: String },
 
     #[error("HTTP request failed")]
     Request(#[from] reqwest::Error),
@@ -76,7 +89,7 @@ pub struct TileMapSource {
 #[derive(Debug)]
 pub struct TileMapCache {
     db: Mutex<Connection>,
-    pub source: TileMapSource,
+    source: TileMapSource,
     pub ttl: Duration,
 }
 
@@ -105,11 +118,16 @@ pub struct TileInfo {
 
 impl TileMapCache {
     /// Open or create database
+    ///
+    /// Fails with [`TileMapError::InvalidSourceName`] if the source name
+    /// contains `#`, since its tiles' keys could not be read back.
     pub fn open(
         path: impl AsRef<Path>,
         source: TileMapSource,
         ttl: Duration,
     ) -> Result<Self, TileMapError> {
+        check_source_name(&source.name)?;
+
         let path = path.as_ref();
 
         if let Some(parent) = path.parent() {
@@ -134,6 +152,12 @@ impl TileMapCache {
             source,
             ttl,
         })
+    }
+
+    /// The tile source this cache stores tiles for.
+    #[must_use]
+    pub const fn source(&self) -> &TileMapSource {
+        &self.source
     }
 
     /// Path of the cache database file, or `None` for an in-memory database.
@@ -187,7 +211,7 @@ impl TileMapCache {
             return Ok(None);
         };
 
-        if self.is_expired(&create_time)? {
+        if self.is_expired(&request, &create_time)? {
             return Ok(None);
         }
 
@@ -238,7 +262,7 @@ impl TileMapCache {
 
         let mut expired = Vec::new();
         for (request, create_time) in rows {
-            if self.is_expired(&create_time)? {
+            if self.is_expired(&request, &create_time)? {
                 expired.push(request);
             }
         }
@@ -255,9 +279,16 @@ impl TileMapCache {
         Ok(expired.len())
     }
 
-    /// Whether a tile stored at `create_time` is older than the TTL.
-    fn is_expired(&self, create_time: &str) -> Result<bool, TileMapError> {
-        let created = NaiveDateTime::parse_from_str(create_time, TIME_FORMAT)?;
+    /// Whether the tile `key`, stored at `create_time`, is older than the TTL.
+    fn is_expired(&self, key: &str, create_time: &str) -> Result<bool, TileMapError> {
+        let created =
+            NaiveDateTime::parse_from_str(create_time, TIME_FORMAT).map_err(|source| {
+                TileMapError::InvalidCreateTime {
+                    key: key.to_owned(),
+                    create_time: create_time.to_owned(),
+                    source,
+                }
+            })?;
 
         // Stored times are local. During a daylight-saving change a local time
         // can be ambiguous (take the earlier one) or not exist at all (treat
@@ -289,7 +320,13 @@ impl TileMapCache {
     }
 
     /// Insert image into cache database
+    ///
+    /// Refuses to write if the source name contains `#`, since the key could
+    /// not be read back. `open` already checks this and the name cannot be
+    /// changed afterwards, so this is a safeguard.
     fn put(&self, x: u32, y: u32, zoom: u8, data: &[u8]) -> Result<(), TileMapError> {
+        check_source_name(&self.source.name)?;
+
         let request = self.key(x, y, zoom);
         let create_time = Local::now().format(TIME_FORMAT).to_string();
 
@@ -316,23 +353,42 @@ impl TileMapCache {
     }
 }
 
+/// Source names must not contain `#`, which separates the parts of a key.
+fn check_source_name(name: &str) -> Result<(), TileMapError> {
+    if name.contains('#') {
+        return Err(TileMapError::InvalidSourceName {
+            name: name.to_owned(),
+        });
+    }
+    Ok(())
+}
+
 fn parse_tile_info(
     request: &str,
     size: i64,
     create_time: String,
 ) -> Result<TileInfo, TileMapError> {
+    let invalid = || TileMapError::InvalidKey {
+        key: request.to_owned(),
+    };
+
     let mut parts = request.split('#');
+    let (Some(source), Some(x), Some(y), Some(zoom), None) = (
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+        parts.next(),
+    ) else {
+        return Err(invalid());
+    };
 
-    let source = parts.next().unwrap_or_default().to_string();
-
-    let x: u32 = parts.next().unwrap_or_default().parse().unwrap_or_default();
-
-    let y: u32 = parts.next().unwrap_or_default().parse().unwrap_or_default();
-
-    let zoom: u8 = parts.next().unwrap_or_default().parse().unwrap_or_default();
+    let x: u32 = x.parse().map_err(|_| invalid())?;
+    let y: u32 = y.parse().map_err(|_| invalid())?;
+    let zoom: u8 = zoom.parse().map_err(|_| invalid())?;
 
     Ok(TileInfo {
-        source,
+        source: source.to_owned(),
         x,
         y,
         zoom,
@@ -341,6 +397,8 @@ fn parse_tile_info(
     })
 }
 
+#[cfg(test)]
+mod key_tests;
 #[cfg(test)]
 mod prune_tests;
 #[cfg(test)]

@@ -15,6 +15,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `TileMapCache::source` is now private, so the source cannot
+  be changed after `open` checks it. Use the new `TileMapCache::source()`
+  to read it.
+- **Breaking:** `TileMapCache::open` rejects a source name containing `#`
+  with the new `TileMapError::InvalidSourceName`, since the tiles' keys
+  could not be read back. Writing a tile also refuses such a name, as a
+  safeguard.
+- **Breaking:** `TileMapError::InvalidCreateTime` is now a struct variant
+  carrying the cache key and the bad `create_time`, and is no longer created
+  from `chrono::ParseError` with `?`.
 - The CLI calls itself `tilemapcache` (the binary's name) in `--version`
   and help output, instead of `tile-map-cache`.
 
@@ -22,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `TileMapCache::list()` matches the source name exactly. Before, `_` and `%`
   in the name acted as wildcards, so it could list another source's tiles.
+- `TileMapCache::list()` fails with the new `TileMapError::InvalidKey`, naming
+  the key, when a cache key is not `name#x#y#zoom`. Before, it listed the tile
+  as x=0, y=0, zoom=0.
 
 ## [0.2.0] - 2026-12-15
 

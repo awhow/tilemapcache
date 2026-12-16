@@ -64,10 +64,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 | `TileMapCache::open(path, source, ttl)` | Opens or creates the cache database. |
 | `TileMapCache::fetch_tile(&client, x, y, zoom)` | Returns a tile from the cache, downloading it on a miss or when it has expired. |
 | `TileMapCache::get(x, y, zoom)` | Returns a cached tile, or `None` if it is missing or expired. Never touches the network. |
+| `TileMapCache::source()` | Returns the cache's `TileMapSource`. |
 | `TileMapCache::path()` | Returns the database file path. |
 | `TileMapCache::prune()` | Deletes this source's expired tiles and returns how many were removed. |
 | `TileMapCache::list()` | Lists every cached tile for this source as `TileInfo` (coordinates, size, creation time). |
 | `TileMapError` | The error type for all fallible operations. |
+
+Source names must not contain `#`, which separates the parts of a cache key:
+`TileMapCache::open` rejects them, and a cache's source cannot be changed
+after it is opened.
 
 `TileMapCache` is `Send` and `Sync`: share it between tasks with an `Arc`,
 and pass the future from `fetch_tile` to `tokio::spawn`.
