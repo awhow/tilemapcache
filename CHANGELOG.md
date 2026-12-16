@@ -1,0 +1,44 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- README covering library usage, the CLI and the cache format.
+- This changelog.
+- CONTRIBUTING.md with build, lint and test instructions.
+- Dual MIT / Apache-2.0 license (`LICENSE-MIT`, `LICENSE-APACHE`).
+
+## [0.1.0] - 2026-10-02
+
+First version.
+
+### Added
+
+- `TileMapCache`: a SQLite tile cache with a configurable TTL, using the same
+  database format as Python's TileMapBase.
+- `TileMapSource`, describing a tile server by name, URL template and tile
+  size. It derives `Clone`.
+- `TileMapCache::fetch_tile`, an async method that downloads tiles with
+  `reqwest` on a cache miss or after expiry.
+- `TileMapCache::get` and `TileMapCache::list` for reading the cache.
+- `TileMapError` error type.
+- `tilemapcache` CLI with `fetch`, `list`, `show` and `path` commands, using
+  the CARTO Light basemap.
+
+### Changed
+
+- Downgraded `rusqlite` to 0.32 so it can be used alongside `sqlx` 0.8.
+
+### Known issues
+
+- The future returned by `fetch_tile` is not `Send`, so
+  `cargo clippy --all-targets` fails on `clippy::future_not_send`.
+
+[Unreleased]: https://github.com/awhow/tilemapcache/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/awhow/tilemapcache/releases/tag/v0.1.0
