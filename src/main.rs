@@ -37,10 +37,10 @@ enum Command {
     /// List cached tiles.
     List,
 
-    /// Show information about a cached tile.
+    /// Open a tile in the default image viewer, fetching it if needed.
     Show(ShowArgs),
 
-    /// Show cache db path
+    /// Print the cache database path.
     Path,
 
     /// Delete expired tiles from the cache.

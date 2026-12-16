@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `%LOCALAPPDATA%\tilemapcache\cache\` on Windows. It used a placeholder
   organization (`com.example`) and the name `tile-map-cache`. An existing
   cache in the old folder is not moved; move it by hand or pass `--cache`.
+- The `show` command's help says what it does: open the tile in the default
+  image viewer, fetching it if needed. The `path` command's help is clearer.
 
 ## [0.3.0] - 2026-12-15
 
