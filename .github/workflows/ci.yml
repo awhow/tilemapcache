@@ -33,3 +33,7 @@ jobs:
 
       - name: Test
         run: cargo test --locked
+        env:
+          # Runners use UTC, which would hide local-time vs UTC bugs in the
+          # TileMapBase compatibility tests.
+          TZ: America/Chicago

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions CI running `cargo fmt`, `cargo clippy` and `cargo test` on
   Linux with stable Rust.
 - `TileMapCache::path()`, returning the database file path.
+- Tests checking compatibility with TileMapBase's cache format. CI runs the
+  tests in a non-UTC timezone so timezone bugs are not hidden.
 
 ### Changed
 
@@ -27,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TileMapCache` is now `Send` and `Sync`, and the future returned by
   `fetch_tile` is `Send`, so it can be used with `tokio::spawn`. The
   connection is now behind a mutex, which is never held across an `.await`.
+- `create_time` is now written and read as local time instead of UTC, to match
+  TileMapBase. Previously tiles shared with TileMapBase expired early or late
+  by the local UTC offset. Tiles already written as UTC by earlier versions
+  will be off by the same offset until they are fetched again.
 
 ## [0.1.0] - 2026-10-02
 

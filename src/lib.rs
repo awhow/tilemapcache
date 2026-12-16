@@ -2,10 +2,16 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::{collections::HashMap, fs};
 
-use chrono::{Duration, NaiveDateTime, Utc};
+use chrono::{Duration, Local, NaiveDateTime};
 use reqwest::Client;
 use rusqlite::{Connection, OptionalExtension, params};
 use thiserror::Error;
+
+/// Format of the `create_time` column, as used by `TileMapBase`.
+///
+/// Times are local time with no timezone, because `TileMapBase` writes
+/// Python's `datetime.now()`.
+const TIME_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
 
 #[derive(Debug, Error)]
 pub enum TileMapError {
@@ -87,7 +93,8 @@ pub struct TileInfo {
     /// Size of the cached tile data in bytes.
     pub size: usize,
 
-    /// Time at which the tile was added to the cache.
+    /// Local time at which the tile was added to the cache, formatted as
+    /// `YYYY-MM-DDTHH:MM:SS`.
     pub create_time: String,
 }
 
@@ -175,9 +182,16 @@ impl TileMapCache {
             return Ok(None);
         };
 
-        let created = NaiveDateTime::parse_from_str(&create_time, "%Y-%m-%dT%H:%M:%S")?.and_utc();
+        let created = NaiveDateTime::parse_from_str(&create_time, TIME_FORMAT)?;
 
-        let age = Utc::now().signed_duration_since(created);
+        // Stored times are local. During a daylight-saving change a local time
+        // can be ambiguous (take the earlier one) or not exist at all (treat
+        // the tile as expired so it is fetched again).
+        let Some(created) = created.and_local_timezone(Local).earliest() else {
+            return Ok(None);
+        };
+
+        let age = Local::now().signed_duration_since(created);
 
         if age > self.ttl {
             // println!("CACHE EXPIRED {request}");
@@ -230,7 +244,7 @@ impl TileMapCache {
     /// Insert image into cache database
     fn put(&self, x: u32, y: u32, zoom: u8, data: &[u8]) -> Result<(), TileMapError> {
         let request = self.key(x, y, zoom);
-        let create_time = Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string();
+        let create_time = Local::now().format(TIME_FORMAT).to_string();
 
         self.conn().execute(
             r"
@@ -279,6 +293,9 @@ fn parse_tile_info(
         create_time,
     })
 }
+
+#[cfg(test)]
+mod tilemapbase_compat_tests;
 
 #[cfg(test)]
 mod tests {

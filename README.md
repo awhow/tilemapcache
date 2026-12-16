@@ -120,5 +120,11 @@ CREATE TABLE IF NOT EXISTS cache (
 - `request` is the key `{source name}#{x}#{y}#{zoom}`, for example
   `CARTO Light#4093#2723#13`.
 - `data` holds the raw image bytes exactly as the server returned them.
-- `create_time` is the UTC time the tile was stored, formatted as
+- `create_time` is the time the tile was stored, formatted as
   `YYYY-MM-DDTHH:MM:SS`.
+
+> **Note:** `create_time` is **local time** with no timezone, not UTC. This
+> matches TileMapBase, which stores Python's `datetime.now()`, so tiles written
+> by either program expire correctly in the other. A consequence is that a
+> cache file shared between machines in different timezones will see tiles as
+> older or newer than they really are.
