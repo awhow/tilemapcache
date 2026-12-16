@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - This changelog.
 - CONTRIBUTING.md with build, lint and test instructions.
 - Dual MIT / Apache-2.0 license (`LICENSE-MIT`, `LICENSE-APACHE`).
+- GitHub Actions CI running `cargo fmt`, `cargo clippy` and `cargo test` on
+  Linux with stable Rust.
 
 ## [0.1.0] - 2026-10-02
 
