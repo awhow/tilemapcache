@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `--version` flag for the CLI.
+
+### Changed
+
+- The CLI calls itself `tilemapcache` (the binary's name) in `--version`
+  and help output, instead of `tile-map-cache`.
+
 ## [0.2.0] - 2026-12-15
 
 ### Added

@@ -18,7 +18,7 @@ fn default_cache_path() -> PathBuf {
 }
 
 #[derive(Debug, Parser)]
-#[command(name = "tile-map-cache")]
+#[command(version)]
 #[command(about = "Manage a TileMapBase-compatible tile cache")]
 struct Cli {
     /// Path to the `TileMapBase` SQLite cache.
